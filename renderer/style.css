@@ -538,3 +538,14 @@ section {
 .slider-group input[type="range"]:focus {
   outline: none;
 }
+
+/* Live slider readouts */
+.slider-val {
+  min-width: 34px;
+  text-align: right;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  -webkit-app-region: no-drag;
+}

@@ -533,16 +533,27 @@ function paintRangeFill(input) {
   input.style.setProperty('--fill', pct.toFixed(1) + '%');
 }
 function paintAllRangeFills() {
+  updateSliderReadouts();
   paintRangeFill(el.speedSlider);
   paintRangeFill(el.sizeSlider);
   paintRangeFill(el.sensSlider);
   paintRangeFill(el.eyelineSlider);
 }
 
+function updateSliderReadouts() {
+  const pct = (v, lo, hi) => Math.round(((v - lo) / (hi - lo)) * 100) + '%';
+  const set = (id, text) => { const n = document.getElementById(id); if (n) n.textContent = text; };
+  set('speed-val', pct(state.speed, 10, 200));
+  set('size-val', state.fontSize + 'px');
+  set('sens-val', state.micSensitivity + '%');
+  set('eyeline-val', state.eyeLine + '%');
+}
+
 function setSpeed(v) {
   state.speed = Math.max(10, Math.min(200, Math.round(v)));
   el.speedSlider.value = state.speed;
   paintRangeFill(el.speedSlider);
+  updateSliderReadouts();
   persist();
 }
 
@@ -551,6 +562,7 @@ function setFontSize(v) {
   el.sizeSlider.value = state.fontSize;
   paintRangeFill(el.sizeSlider);
   applyFontSize();
+  updateSliderReadouts();
   persist();
 }
 
@@ -558,11 +570,14 @@ function setSensitivity(v) {
   state.micSensitivity = Math.max(1, Math.min(100, Math.round(v)));
   el.sensSlider.value = state.micSensitivity;
   paintRangeFill(el.sensSlider);
+  updateSliderReadouts();
   persist();
 }
 
 function setEyeLine(v) {
   state.eyeLine = Math.max(15, Math.min(50, Math.round(v)));
+  el.eyelineSlider.value = state.eyeLine;
+  paintRangeFill(el.eyelineSlider);
   applyEyeLine();
   // Re-seat the start padding so the guide and the text stay aligned.
   if (state.view === 'prompt') {
@@ -570,6 +585,7 @@ function setEyeLine(v) {
     el.scrollInner.style.paddingTop = startPad + 'px';
     applyOffset();
   }
+  updateSliderReadouts();
   persist();
 }
 
