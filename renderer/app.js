@@ -50,22 +50,32 @@ const el = {
 
 // ---- Persistence (debounced) ------------------------------------------
 let saveTimer = null;
+function settingsPayload() {
+  return {
+    script: state.script,
+    speed: state.speed,
+    fontSize: state.fontSize,
+    mirror: state.mirror,
+    voiceOn: state.voiceOn,
+    micSensitivity: state.micSensitivity,
+    pauseMarkers: state.pauseMarkers,
+    eyeLine: state.eyeLine,
+    eyeLineOn: state.eyeLineOn,
+    history: state.history,
+  };
+}
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    window.teleprompter.saveSettings({
-      script: state.script,
-      speed: state.speed,
-      fontSize: state.fontSize,
-      mirror: state.mirror,
-      voiceOn: state.voiceOn,
-      micSensitivity: state.micSensitivity,
-      pauseMarkers: state.pauseMarkers,
-      eyeLine: state.eyeLine,
-      history: state.history,
-    });
+    window.teleprompter.saveSettings(settingsPayload());
   }, 400);
 }
+// Flush the debounce on the way out so the last edit before quit is never
+// lost (review F1). beforeunload runs before the renderer is torn down.
+window.addEventListener('beforeunload', () => {
+  clearTimeout(saveTimer);
+  window.teleprompter.saveSettings(settingsPayload());
+});
 
 // ---- Rendering ---------------------------------------------------------
 // Word-span rendering: each word becomes a <span class="word"> so any word
@@ -104,6 +114,7 @@ function renderScriptToPrompt() {
 
   el.promptText.innerHTML = html.join('');
   applyPauseMarkers();
+  recomputeMaxOffset();
 }
 
 function escapeHtml(s) {
@@ -114,7 +125,7 @@ function escapeHtml(s) {
 }
 
 function applyFontSize() {
-  el.promptText.style.fontSize = state.fontSize + 'px';
+  el.promptText.style.fontSize = state.fontSize + 'px';  recomputeMaxOffset();
 }
 
 function applyMirror() {
@@ -156,6 +167,11 @@ function maxOffset() {
   );
 }
 
+function recomputeMaxOffset() {
+  state.maxOffsetCache = maxOffset();
+}
+window.addEventListener('resize', recomputeMaxOffset);
+
 function setOffset(next) {
   const max = Math.max(0, maxOffset());
   state.offset = Math.max(0, Math.min(next, max));
@@ -192,7 +208,7 @@ function resetScrollToStart() {
   el.scrollInner.style.paddingTop = startPad + 'px';
   el.scrollInner.style.paddingBottom = el.scrollArea.clientHeight + 'px';
   state.offset = 0;
-  applyOffset();
+  applyOffset();  recomputeMaxOffset();
 }
 
 // ---- Auto-scroll (rAF) -------------------------------------------------
@@ -216,7 +232,8 @@ function tick(ts) {
   }
 
   // Stop when the whole script has scrolled past the eye-line.
-  const max = maxOffset();
+  // (cached — reading scrollHeight every frame forces layout; review F4)
+  const max = state.maxOffsetCache ?? maxOffset();
   if (state.offset >= max) {
     state.offset = max;
     applyOffset();
@@ -587,6 +604,7 @@ function setEyeLine(v) {
     el.scrollInner.style.paddingTop = startPad + 'px';
     applyOffset();
   }
+  recomputeMaxOffset();
   updateSliderReadouts();
   persist();
 }

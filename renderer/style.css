@@ -19,6 +19,7 @@
 
   /* ---- Signal (RESERVED: eye-line guide + live mic meter only) ---- */
   --signal: #4fd1c5;
+  --signal-rgb: 79, 209, 197; /* rgb triplet for alpha'd uses (eye-line) */
 
   --radius: 16px; /* panel */
   --radius-ctl: 10px; /* controls */
@@ -103,7 +104,7 @@ body {
   background: rgba(255, 255, 255, 0.055);
   color: rgba(255, 255, 255, 0.82);
   border: 1px solid var(--hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.2px;
@@ -346,8 +347,8 @@ section {
   right: 0;
   top: var(--eyeline);
   height: 0;
-  border-top: 2px solid rgba(79, 209, 197, 0.55);
-  box-shadow: 0 0 10px rgba(79, 209, 197, 0.35);
+  border-top: 2px solid rgba(var(--signal-rgb), 0.55);
+  box-shadow: 0 0 10px rgba(var(--signal-rgb), 0.35);
   z-index: 5;
   pointer-events: none;
 }
@@ -361,11 +362,11 @@ section {
 }
 #eyeline::before {
   left: 0;
-  border-left: 8px solid rgba(79, 209, 197, 0.75);
+  border-left: 8px solid rgba(var(--signal-rgb), 0.75);
 }
 #eyeline::after {
   right: 0;
-  border-right: 8px solid rgba(79, 209, 197, 0.75);
+  border-right: 8px solid rgba(var(--signal-rgb), 0.75);
 }
 
 /* ---- Mic level meter (Voice mode) ---- */
