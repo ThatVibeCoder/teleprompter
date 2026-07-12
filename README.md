@@ -115,3 +115,11 @@ renderer/index.html # the two views (edit + prompt) markup
 renderer/style.css  # transparent-widget styling, eye-line, controls
 renderer/app.js      # view switching, rAF auto-scroll, shortcuts, persistence
 ```
+
+## Distribution (parked — Brian's call when v1 is proven)
+The path to "people can download this" (both ideas are one project):
+1. Push this repo to GitHub (public) — `ThatVibeCoder/teleprompter`.
+2. `npm run package` → zip `dist/Teleprompter-darwin-arm64/Teleprompter.app` → attach to a GitHub Release.
+3. Create a Homebrew tap repo (`ThatVibeCoder/homebrew-tap`) with a cask pointing at the release zip → `brew install --cask thatvibecoder/tap/teleprompter`.
+4. For strangers' Macs to install without Gatekeeper warnings: Apple Developer signing + notarization ($99/yr). Skippable for personal/community use with a one-line `xattr` workaround documented in the release notes.
+Not doing any of this until the app has proven itself in real recording sessions.
