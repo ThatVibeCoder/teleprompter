@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = {
   voiceOn: false, // sound-activated scroll (mic gate); default OFF = v1 behavior
   micSensitivity: 30, // 1..100 slider; maps to an RMS speak/silence threshold
   pauseMarkers: false, // sentence-end breath dots; off by default
+  eyeLineOn: true, // eye-line guide shown by default (Line toggle)
   eyeLine: 25, // eye-line position, percent from top (15..50)
   history: [], // last 10 distinct scripts: [{ text, ts }] newest first
 };

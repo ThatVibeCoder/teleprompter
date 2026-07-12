@@ -549,3 +549,6 @@ section {
   letter-spacing: 0.02em;
   -webkit-app-region: no-drag;
 }
+
+/* Eye-line hidden via the Line toggle */
+#eyeline.hidden { display: none; }

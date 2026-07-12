@@ -14,6 +14,7 @@ const state = {
   voiceOn: false, // sound-activated scroll (mic gate)
   micSensitivity: 30, // 1..100 slider
   pauseMarkers: false, // sentence-end breath dots
+  eyeLineOn: true, // the eye-line guide visibility (Line toggle)
   eyeLine: 25, // eye-line position, percent from top (15..50)
   history: [], // [{ text, ts }] newest first, max 10
   speaking: false, // live: is the mic currently hearing speech?
@@ -124,6 +125,7 @@ function applyMirror() {
 function applyPauseMarkers() {
   el.promptText.classList.toggle('markers', state.pauseMarkers);
   el.markersToggle.classList.toggle('active', state.pauseMarkers);
+  applyEyeLineVisible();
 }
 
 function applyEyeLine() {
@@ -618,6 +620,17 @@ el.markersToggle.addEventListener('click', () => {
   persist();
 });
 
+function applyEyeLineVisible() {
+  document.getElementById('eyeline').classList.toggle('hidden', !state.eyeLineOn);
+  document.getElementById('line-toggle').classList.toggle('active', state.eyeLineOn);
+}
+
+document.getElementById('line-toggle').addEventListener('click', () => {
+  state.eyeLineOn = !state.eyeLineOn;
+  applyEyeLineVisible();
+  persist();
+});
+
 // Click-to-jump: ONE delegated listener on the word container (not per span).
 el.promptText.addEventListener('click', (e) => {
   const span = e.target.closest('.word');
@@ -742,6 +755,7 @@ async function boot() {
   state.micSensitivity = saved.micSensitivity ?? 30;
   state.pauseMarkers = !!saved.pauseMarkers;
   state.eyeLine = saved.eyeLine ?? 25;
+  state.eyeLineOn = saved.eyeLineOn !== false;
   state.history = Array.isArray(saved.history) ? saved.history : [];
   // Voice never auto-starts on boot (it needs an explicit, permission-
   // gated user gesture); the mic gate is off until toggled, so scrolling is
@@ -801,6 +815,7 @@ window.teleprompter.onSelfTest(() => {
     micSensitivity: state.micSensitivity,
     pauseMarkers: state.pauseMarkers,
     eyeLine: state.eyeLine,
+    eyeLineOn: state.eyeLineOn,
     history: state.history,
   });
 });
