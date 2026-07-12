@@ -130,6 +130,7 @@ function applyEyeLine() {
   // Drives the visual guide (CSS var) AND the scroll math (via eyeFraction).
   el.panel.style.setProperty('--eyeline', state.eyeLine + '%');
   el.eyelineSlider.value = state.eyeLine;
+  paintRangeFill(el.eyelineSlider);
 }
 
 function eyeFraction() {
@@ -138,6 +139,25 @@ function eyeFraction() {
 
 function applyOffset() {
   el.scrollInner.style.transform = `translateY(${-state.offset}px)`;
+}
+
+// ---- Position source-of-truth -----------------------------------------
+// state.offset is the ONE source of truth for the reading position; the rAF
+// loop advances it, and manual scroll / click-to-jump / paragraph nav all
+// write to it through setOffset(). The container itself has overflow:hidden
+// and is moved by transform, so there is no native scrollTop to keep in sync
+// and no way for a manual scroll to "fight" the loop — pressing play always
+// resumes from wherever offset currently sits.
+function maxOffset() {
+  return (
+    el.scrollInner.scrollHeight - el.scrollArea.clientHeight * eyeFraction()
+  );
+}
+
+function setOffset(next) {
+  const max = Math.max(0, maxOffset());
+  state.offset = Math.max(0, Math.min(next, max));
+  applyOffset();
 }
 
 // ---- View switching ----------------------------------------------------
@@ -187,15 +207,16 @@ function tick(ts) {
   lastTs = ts;
 
   // Voice gate: advance only while speaking. Off => speaking stays true.
+  // We read state.offset fresh each frame, so a manual scroll that happened
+  // between frames is already baked in — playback continues from the new spot.
   if (state.speaking) {
     state.offset += state.speed * dt;
   }
 
   // Stop when the whole script has scrolled past the eye-line.
-  const maxOffset =
-    el.scrollInner.scrollHeight - el.scrollArea.clientHeight * eyeFraction();
-  if (state.offset >= maxOffset) {
-    state.offset = maxOffset;
+  const max = maxOffset();
+  if (state.offset >= max) {
+    state.offset = max;
     applyOffset();
     setPlaying(false);
     return;
@@ -205,9 +226,17 @@ function tick(ts) {
   rafId = requestAnimationFrame(tick);
 }
 
+// Play/pause SVG icons (swapped in place of a text glyph so the button keeps
+// its icon-family look). Pause = two bars; play = a triangle.
+const ICON_PAUSE =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const ICON_PLAY =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+
 function setPlaying(on) {
   state.playing = on;
-  el.playpause.textContent = on ? '❚❚' : '▶';
+  el.playpause.innerHTML = on ? ICON_PAUSE : ICON_PLAY;
+  el.playpause.classList.toggle('active', on);
   if (on) {
     lastTs = 0;
     cancelAnimationFrame(rafId);
@@ -240,8 +269,7 @@ function jumpToWord(span) {
   const wordTopInContent = spanRect.top - areaRect.top + state.offset;
   const wordCenter = wordTopInContent + spanRect.height / 2;
   const eyeY = el.scrollArea.clientHeight * eyeFraction();
-  state.offset = wordCenter - eyeY;
-  applyOffset();
+  setOffset(wordCenter - eyeY);
 }
 
 // ---- Paragraph navigation ---------------------------------------------
@@ -285,8 +313,7 @@ function jumpParagraph(dir) {
     }
     if (target === null) target = offsets[offsets.length - 1];
   }
-  state.offset = target;
-  applyOffset();
+  setOffset(target);
 }
 
 // ---- Sound-activated scrolling (mic gate) ------------------------------
@@ -496,15 +523,33 @@ function loadHistory(idx) {
 }
 
 // ---- Adjusters ---------------------------------------------------------
+// Paint the purple fill-side of a styled range input by writing the filled
+// fraction (0..100%) into a CSS var the track gradient reads. Pure cosmetics.
+function paintRangeFill(input) {
+  const min = Number(input.min) || 0;
+  const max = Number(input.max) || 100;
+  const val = Number(input.value);
+  const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+  input.style.setProperty('--fill', pct.toFixed(1) + '%');
+}
+function paintAllRangeFills() {
+  paintRangeFill(el.speedSlider);
+  paintRangeFill(el.sizeSlider);
+  paintRangeFill(el.sensSlider);
+  paintRangeFill(el.eyelineSlider);
+}
+
 function setSpeed(v) {
   state.speed = Math.max(10, Math.min(200, Math.round(v)));
   el.speedSlider.value = state.speed;
+  paintRangeFill(el.speedSlider);
   persist();
 }
 
 function setFontSize(v) {
   state.fontSize = Math.max(20, Math.min(90, Math.round(v)));
   el.sizeSlider.value = state.fontSize;
+  paintRangeFill(el.sizeSlider);
   applyFontSize();
   persist();
 }
@@ -512,6 +557,7 @@ function setFontSize(v) {
 function setSensitivity(v) {
   state.micSensitivity = Math.max(1, Math.min(100, Math.round(v)));
   el.sensSlider.value = state.micSensitivity;
+  paintRangeFill(el.sensSlider);
   persist();
 }
 
@@ -561,6 +607,25 @@ el.promptText.addEventListener('click', (e) => {
   const span = e.target.closest('.word');
   if (span) jumpToWord(span);
 });
+
+// Manual scroll: trackpad / wheel scrubs the reading position. The area is
+// overflow:hidden and moved by transform, so there's no native scroll to
+// fight — we translate the wheel delta straight into the offset source of
+// truth via setOffset(). Because the rAF loop reads state.offset fresh every
+// frame, this works paused OR playing: scroll back to a spot, hit play, and
+// it continues from there with no jump-back. Scrolling while playing just
+// absorbs the delta and keeps rolling. passive:false so we can preventDefault
+// (this is a scrub gesture, not page scroll). Only active in prompt view.
+el.scrollArea.addEventListener(
+  'wheel',
+  (e) => {
+    if (state.view !== 'prompt') return;
+    e.preventDefault();
+    // deltaY > 0 = scroll down = advance the script (offset increases).
+    setOffset(state.offset + e.deltaY);
+  },
+  { passive: false }
+);
 
 // History: delegated click to load; clear-all button.
 el.historyList.addEventListener('click', (e) => {
@@ -677,6 +742,7 @@ async function boot() {
   applyPauseMarkers();
   applyEyeLine();
   applyVoiceUi();
+  paintAllRangeFills();
   renderHistory();
 
   setView('edit');
@@ -721,6 +787,23 @@ window.teleprompter.onSelfTest(() => {
     eyeLine: state.eyeLine,
     history: state.history,
   });
+});
+
+// Second selftest step: seed a recent-scripts entry and flip to EDIT view so
+// the orchestrator can screenshot the edit-view polish with the history panel
+// populated. Selftest-only; the normal snapshot path is untouched.
+window.teleprompter.onSelfTestEdit(() => {
+  state.history = [
+    { text: DEMO_SCRIPT, ts: Date.now() - 1000 * 60 * 8 },
+    {
+      text:
+        'Quick reminder for tomorrow: batch the three short clips first, then '
+        + 'record the long-form walkthrough while the light is still good.',
+      ts: Date.now() - 1000 * 60 * 60 * 26,
+    },
+  ];
+  renderHistory();
+  setView('edit');
 });
 
 boot();

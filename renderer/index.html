@@ -60,30 +60,44 @@
           </div>
         </div>
         <div id="prompt-controls">
-          <button id="playpause" class="ctl" title="Play / Pause (Space)">▶</button>
-          <button id="restart" class="ctl" title="Restart (R)">⟲</button>
+          <!-- Cluster 1: transport -->
+          <div class="ctl-group">
+            <button id="playpause" class="ctl transport" title="Play / Pause (Space)" aria-label="Play / Pause">
+              <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            </button>
+            <button id="restart" class="ctl transport" title="Restart (R)" aria-label="Restart">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v4h4" /></svg>
+            </button>
+          </div>
 
-          <label class="slider-group" title="Scroll speed (↑ / ↓)">
-            <span>Speed</span>
-            <input id="speed-slider" type="range" min="10" max="200" step="5" />
-          </label>
+          <!-- Cluster 2: Speed / Size -->
+          <div class="ctl-group">
+            <label class="slider-group" title="Scroll speed (↑ / ↓)">
+              <span>Speed</span>
+              <input id="speed-slider" type="range" min="10" max="200" step="5" />
+            </label>
+            <label class="slider-group" title="Font size (Cmd + / Cmd −)">
+              <span>Size</span>
+              <input id="size-slider" type="range" min="20" max="90" step="2" />
+            </label>
+          </div>
 
-          <label class="slider-group" title="Font size (Cmd + / Cmd −)">
-            <span>Size</span>
-            <input id="size-slider" type="range" min="20" max="90" step="2" />
-          </label>
+          <!-- Cluster 3: Mic / Eye -->
+          <div class="ctl-group">
+            <label class="slider-group" title="Voice sensitivity — lower = triggers on quieter speech">
+              <span>Mic</span>
+              <input id="sens-slider" type="range" min="1" max="100" step="1" />
+            </label>
+            <label class="slider-group" title="Eye-line position (% from top)">
+              <span>Eye</span>
+              <input id="eyeline-slider" type="range" min="15" max="50" step="1" />
+            </label>
+          </div>
 
-          <label class="slider-group" title="Voice sensitivity — lower = triggers on quieter speech">
-            <span>Mic</span>
-            <input id="sens-slider" type="range" min="1" max="100" step="1" />
-          </label>
-
-          <label class="slider-group" title="Eye-line position (% from top)">
-            <span>Eye</span>
-            <input id="eyeline-slider" type="range" min="15" max="50" step="1" />
-          </label>
-
-          <button id="markers-toggle" class="ctl" title="Pause markers after sentences">Marks</button>
+          <!-- Cluster 4: markers (right-aligned) -->
+          <div class="ctl-group group-end">
+            <button id="markers-toggle" class="ctl" title="Pause markers after sentences">Marks</button>
+          </div>
         </div>
       </section>
     </div>

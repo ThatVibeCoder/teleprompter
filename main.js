@@ -163,6 +163,7 @@ ipcMain.on('window:hide', () => {
 // state, then quit. This is how the orchestrator "sees" the app.
 function runSelfTest() {
   const shotPath = '/tmp/teleprompter-selftest.png';
+  const editShotPath = '/tmp/teleprompter-selftest-edit.png';
   const jsonPath = '/tmp/teleprompter-selftest.json';
 
   const finish = async () => {
@@ -171,6 +172,17 @@ function runSelfTest() {
       fs.writeFileSync(shotPath, image.toPNG());
     } catch (err) {
       console.error('[teleprompter] selftest capture failed:', err);
+    }
+    // Second capture: flip to the EDIT view (with a seeded history entry) so
+    // the edit-view polish is verifiable too. The renderer seeds a history
+    // row and switches views on this message; give it a beat to paint.
+    try {
+      win.webContents.send('selftest:edit');
+      await new Promise((r) => setTimeout(r, 600));
+      const editImage = await win.webContents.capturePage();
+      fs.writeFileSync(editShotPath, editImage.toPNG());
+    } catch (err) {
+      console.error('[teleprompter] selftest edit capture failed:', err);
     }
     try {
       const info = {

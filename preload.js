@@ -10,4 +10,7 @@ contextBridge.exposeInMainWorld('teleprompter', {
   hide: () => ipcRenderer.send('window:hide'),
   // Main tells the renderer to enter selftest mode (demo script + auto-play).
   onSelfTest: (cb) => ipcRenderer.on('selftest:activate', () => cb()),
+  // Main asks the renderer to switch to the EDIT view (with seeded history)
+  // for the second selftest screenshot.
+  onSelfTestEdit: (cb) => ipcRenderer.on('selftest:edit', () => cb()),
 });

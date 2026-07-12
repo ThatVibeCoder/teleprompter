@@ -1,10 +1,27 @@
 :root {
-  --panel-bg: rgba(10, 11, 13, 0.85); /* near-black, ~85% opacity */
-  --grip-bg: rgba(255, 255, 255, 0.06);
+  /* ---- Surfaces (near-black, glassy) ---- */
+  --panel-bg: rgba(9, 10, 14, 0.85); /* #090A0E @ ~85% opacity */
+  --grip-bg: rgba(255, 255, 255, 0.03);
+  --bar-bg: rgba(6, 7, 11, 0.55); /* #06070B, control bar footer */
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-soft: rgba(255, 255, 255, 0.05);
+
   --text: #ffffff;
   --muted: rgba(255, 255, 255, 0.5);
-  --accent: #4fd1c5;
-  --radius: 14px;
+  --micro: rgba(255, 255, 255, 0.42);
+
+  /* ---- Accent (interactive/active) ---- */
+  --accent: #7b6ef6;
+  --accent-glow: #9d93ff;
+  --accent-fill: rgba(123, 110, 246, 0.15); /* active toggle fill ~15% */
+  --accent-line: rgba(123, 110, 246, 0.55);
+  --accent-track: rgba(123, 110, 246, 0.9);
+
+  /* ---- Signal (RESERVED: eye-line guide + live mic meter only) ---- */
+  --signal: #4fd1c5;
+
+  --radius: 16px; /* panel */
+  --radius-ctl: 10px; /* controls */
   --eyeline: 25%; /* eye-line position from top; JS overrides (persisted) */
 }
 
@@ -21,10 +38,11 @@ body {
   /* Transparent window: only #panel paints, so no black rectangle. */
   background: transparent;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--text);
   /* Leave a hair of margin so the frameless resize edges are grabbable. */
   user-select: none;
+  -webkit-font-smoothing: antialiased;
 }
 
 #panel {
@@ -33,9 +51,13 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--panel-bg);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius);
-  backdrop-filter: blur(8px);
+  /* Soft inner depth: a hairline top highlight + a grounding drop. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 12px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
   overflow: hidden;
 }
 
@@ -45,58 +67,103 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 26px;
-  min-height: 26px;
-  padding: 0 8px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px 0 12px;
   background: var(--grip-bg);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--hairline-soft);
   cursor: grab;
 }
 
 #grip-title {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: 2px;
-  color: var(--muted);
+  letter-spacing: 2.5px;
+  color: var(--micro);
+  text-transform: uppercase;
 }
 
 #grip-controls {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
 }
 
-/* Every interactive control must opt out of the drag region. */
+/* ---- Control primitive (pill) ---- */
+/* Every interactive control opts out of the drag region and shares one look:
+   consistent height, radius, weight, and hover/active states. */
 .ctl {
   -webkit-app-region: no-drag;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.055);
+  color: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
   font-size: 11px;
   font-weight: 600;
-  padding: 3px 8px;
+  letter-spacing: 0.2px;
+  line-height: 1;
   cursor: pointer;
-  line-height: 1.2;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .ctl:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 .ctl:active {
-  transform: translateY(1px);
+  transform: translateY(0.5px);
 }
-.ctl-x {
-  color: #ff8f8f;
-  padding: 3px 7px;
+.ctl:focus-visible {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--accent-fill);
 }
-/* A toggle button reads "active" when its feature is on. */
+
+/* A toggle button reads "active" when its feature is on — purple family. */
 .ctl.active {
-  background: rgba(79, 209, 197, 0.28);
-  border-color: rgba(79, 209, 197, 0.6);
-  color: #eafffb;
+  background: var(--accent-fill);
+  border-color: var(--accent-line);
+  color: var(--accent-glow);
 }
+.ctl.active:hover {
+  background: rgba(123, 110, 246, 0.22);
+}
+
+/* The close ✕ sits quietly at the far right; red only on hover. */
+.ctl-x {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  background: transparent;
+  border-color: transparent;
+}
+.ctl-x:hover {
+  background: rgba(255, 90, 90, 0.16);
+  border-color: rgba(255, 90, 90, 0.4);
+  color: #ff6b6b;
+}
+
 .ctl-mini {
+  height: 20px;
+  padding: 0 8px;
   font-size: 10px;
-  padding: 2px 6px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--hairline-soft);
+}
+.ctl-mini:hover {
+  color: #fff;
 }
 
 /* ---- Views ---- */
@@ -111,41 +178,55 @@ section {
 }
 
 /* ---- EDIT ---- */
+#edit-view {
+  padding: 12px;
+  gap: 10px;
+}
 #script-input {
   flex: 1;
   width: 100%;
   resize: none;
-  background: transparent;
+  background: rgba(0, 0, 0, 0.28);
   color: var(--text);
-  border: none;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
   outline: none;
-  padding: 12px 16px;
+  padding: 14px 16px;
   font-size: 15px;
-  line-height: 1.5;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.55;
+  font-family: inherit;
   user-select: text;
   -webkit-app-region: no-drag;
+  transition: border-color 130ms ease, box-shadow 130ms ease;
 }
 #script-input::placeholder {
   color: var(--muted);
 }
+#script-input:focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-fill);
+}
 #edit-footer {
-  padding: 6px 16px 10px;
+  padding: 0 2px;
 }
 .hint {
   font-size: 11px;
   color: var(--muted);
+  letter-spacing: 0.2px;
 }
 .hint b {
-  color: var(--accent);
+  color: var(--accent-glow);
+  font-weight: 600;
 }
 
 /* ---- Script history ---- */
 #history-panel {
   -webkit-app-region: no-drag;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  padding: 6px 16px 0;
-  max-height: 34%;
+  border: 1px solid var(--hairline);
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 12px;
+  padding: 8px 8px 4px;
+  max-height: 38%;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -155,13 +236,15 @@ section {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding: 0 4px;
   margin-bottom: 4px;
 }
 .hist-label {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 1.5px;
-  color: var(--muted);
+  color: var(--micro);
+  text-transform: uppercase;
 }
 #history-list {
   list-style: none;
@@ -171,16 +254,19 @@ section {
 #history-list li {
   -webkit-app-region: no-drag;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 4px 6px;
-  border-radius: 6px;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 12.5px;
   color: rgba(255, 255, 255, 0.82);
+  transition: background 110ms ease, color 110ms ease;
 }
 #history-list li:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
 }
 #history-list .hist-snippet {
   overflow: hidden;
@@ -190,6 +276,7 @@ section {
 #history-list .hist-time {
   flex: none;
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
@@ -233,12 +320,12 @@ section {
   padding: 0 1px;
 }
 #prompt-text .word:hover {
-  background: rgba(79, 209, 197, 0.22);
+  background: rgba(123, 110, 246, 0.22);
 }
 /* Pause markers: a subtle dot after sentence-ending words (toggle). */
 #prompt-text.markers .word.sentence-end::after {
   content: "·";
-  color: var(--accent);
+  color: var(--accent-glow);
   opacity: 0.7;
   margin-left: 0.12em;
   font-weight: 700;
@@ -252,7 +339,7 @@ section {
   transform: scaleX(-1);
 }
 
-/* Eye-line guide — position is a persisted setting (default 25%). */
+/* Eye-line guide — TEAL is reserved for this + the mic meter (signal/live). */
 #eyeline {
   position: absolute;
   left: 0;
@@ -282,17 +369,18 @@ section {
 }
 
 /* ---- Mic level meter (Voice mode) ---- */
-/* A thin bar pinned to the top of the reading area so Brian can see the app
-   is hearing him. Width tracks the smoothed RMS level; it turns teal (from
-   grey) the moment the level crosses the speak/silence threshold. */
+/* TEAL reserved. A hairline bar pinned to the top of the reading area so Brian
+   can see the app is hearing him. Width tracks the smoothed RMS level; it lifts
+   to teal (from grey) + a subtle glow the moment it crosses the speak
+   threshold. */
 #mic-meter {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 3px;
+  left: 10px;
+  right: 10px;
+  top: 4px;
   height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
   overflow: hidden;
   z-index: 6;
   pointer-events: none;
@@ -300,18 +388,22 @@ section {
 #mic-meter-fill {
   height: 100%;
   width: 0%;
-  background: rgba(255, 255, 255, 0.35);
-  transition: width 60ms linear;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.32);
+  transition: width 60ms linear, background 120ms ease;
+}
+#mic-meter.speaking {
+  box-shadow: 0 0 8px rgba(79, 209, 197, 0.5);
 }
 #mic-meter.speaking #mic-meter-fill {
-  background: var(--accent);
+  background: var(--signal);
 }
 
 /* Inline voice/permission message (e.g. mic denied). */
 #voice-msg {
   position: absolute;
   left: 50%;
-  top: 10px;
+  top: 12px;
   transform: translateX(-50%);
   z-index: 7;
   max-width: 88%;
@@ -322,39 +414,127 @@ section {
   background: rgba(60, 0, 0, 0.55);
   border: 1px solid rgba(255, 140, 140, 0.4);
   border-radius: 8px;
-  padding: 4px 10px;
+  padding: 5px 12px;
   pointer-events: none;
 }
 
-/* ---- Prompt controls ---- */
+/* ---- Prompt controls: one cohesive control BAR ---- */
 #prompt-controls {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 6px 12px;
-  background: rgba(0, 0, 0, 0.35);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bar-bg);
+  border-top: 1px solid var(--hairline);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
   -webkit-app-region: no-drag;
 }
+
+/* Clusters: transport | Speed/Size | Mic/Eye | Marks — subtle group
+   separators (a hairline) keep them read as groups without hard lines. */
+.ctl-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ctl-group + .ctl-group {
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline-soft);
+}
+/* Push the last cluster (Marks) to the right edge so the bar fills evenly. */
+.ctl-group.group-end {
+  margin-left: auto;
+}
+
+/* Transport buttons: one family, slightly larger tap targets. */
+.transport {
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-ctl);
+  color: rgba(255, 255, 255, 0.88);
+}
+.transport svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+/* Play button carries the purple active state while reading. */
+#playpause.active {
+  background: var(--accent-fill);
+  border-color: var(--accent-line);
+  color: var(--accent-glow);
+}
+
+/* Slider groups: uppercase micro-label of a fixed width so the row rhythm is
+   even, then the styled range. */
 .slider-group {
   -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--muted);
+  gap: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--micro);
 }
+.slider-group > span {
+  width: 30px;
+  flex: none;
+}
+
+/* ---- Range input styling (thin dark track, purple fill-side, round thumb) ---- */
 .slider-group input[type="range"] {
   -webkit-app-region: no-drag;
-  width: 110px;
-  accent-color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+  width: 104px;
+  height: 16px;
+  background: transparent;
   cursor: pointer;
 }
 /* The mic + eye-line sliders are secondary — keep them compact. */
 #sens-slider,
 #eyeline-slider {
-  width: 68px;
+  width: 66px;
+}
+.slider-group input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 3px;
+  /* Purple fill on the left of the thumb, dark track on the right. The fill %
+     is set inline from JS via --fill; falls back to a flat dark track. */
+  background: linear-gradient(
+    to right,
+    var(--accent-track) 0%,
+    var(--accent-track) var(--fill, 0%),
+    rgba(255, 255, 255, 0.1) var(--fill, 0%),
+    rgba(255, 255, 255, 0.1) 100%
+  );
+}
+.slider-group input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px; /* center the 12px thumb on the 4px track */
+  border-radius: 50%;
+  background: #f4f3ff;
+  border: 1px solid rgba(123, 110, 246, 0.7);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+.slider-group input[type="range"]:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--accent-fill), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.slider-group input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+.slider-group input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--accent-fill), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.slider-group input[type="range"]:focus {
+  outline: none;
 }
