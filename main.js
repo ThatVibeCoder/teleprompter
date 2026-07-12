@@ -1,0 +1,204 @@
+'use strict';
+
+const { app, BrowserWindow, globalShortcut, ipcMain, screen } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+// ---- Flags -------------------------------------------------------------
+const SELFTEST =
+  process.argv.includes('--selftest') || process.env.SELFTEST === '1';
+
+// ---- Persistence -------------------------------------------------------
+// Settings live in a JSON file under the OS userData dir so they survive
+// restarts. We read it once on launch and write it (debounced by the
+// renderer) whenever anything changes.
+const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
+
+const DEFAULT_SETTINGS = {
+  script: '',
+  speed: 60, // px/sec-ish scroll rate; renderer owns the exact mapping
+  fontSize: 44, // px
+  mirror: false,
+  bounds: null, // { x, y, width, height } once the user moves/resizes
+};
+
+function readSettings() {
+  try {
+    const raw = fs.readFileSync(SETTINGS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return { ...DEFAULT_SETTINGS, ...parsed };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function writeSettings(next) {
+  try {
+    fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf8');
+    return true;
+  } catch (err) {
+    console.error('[teleprompter] failed to write settings:', err);
+    return false;
+  }
+}
+
+let settings = readSettings();
+
+// ---- Window ------------------------------------------------------------
+let win = null;
+
+function computeDefaultBounds() {
+  const { workArea } = screen.getPrimaryDisplay();
+  const width = Math.round(workArea.width * 0.62);
+  const height = 240;
+  const x = Math.round(workArea.x + (workArea.width - width) / 2);
+  const y = workArea.y; // docked to the very top, under the webcam
+  return { x, y, width, height };
+}
+
+function createWindow() {
+  const bounds =
+    settings.bounds && typeof settings.bounds.width === 'number'
+      ? settings.bounds
+      : computeDefaultBounds();
+
+  win = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: 360,
+    minHeight: 160,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    fullscreenable: false,
+    title: 'Teleprompter',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  // Float above EVERYTHING, including fullscreen video apps. Plain
+  // alwaysOnTop loses to fullscreen; 'screen-saver' is the highest
+  // practical level. Pair it with all-workspaces visibility so the panel
+  // survives Space switches and fullscreen Spaces.
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  // Persist window geometry when the user drags/resizes the panel.
+  const persistBounds = () => {
+    if (!win) return;
+    settings.bounds = win.getBounds();
+    writeSettings(settings);
+  };
+  win.on('moved', persistBounds);
+  win.on('resized', persistBounds);
+
+  win.on('closed', () => {
+    win = null;
+  });
+
+  if (SELFTEST) {
+    runSelfTest();
+  }
+}
+
+// ---- Global hotkey -----------------------------------------------------
+// Cmd+Shift+T toggles the panel. Hide via win.hide() (NOT minimize) so the
+// re-summon is instant. Show with showInactive() so summoning does not rip
+// focus away from the app the user is recording in — see README for the
+// focus tradeoff and how EDIT typing still works.
+function toggleWindow() {
+  if (!win) return;
+  if (win.isVisible()) {
+    win.hide();
+  } else {
+    win.showInactive();
+    win.setAlwaysOnTop(true, 'screen-saver');
+  }
+}
+
+function registerShortcuts() {
+  globalShortcut.register('CommandOrControl+Shift+T', toggleWindow);
+}
+
+// ---- IPC ---------------------------------------------------------------
+ipcMain.handle('settings:get', () => settings);
+
+ipcMain.handle('settings:save', (_evt, partial) => {
+  settings = { ...settings, ...(partial || {}) };
+  return writeSettings(settings);
+});
+
+ipcMain.on('window:hide', () => {
+  if (win) win.hide();
+});
+
+// ---- Self-test ---------------------------------------------------------
+// Headless verification path for a GUI: launch, wait for the prompter to be
+// scrolling, snapshot the real reading experience + a JSON of the window
+// state, then quit. This is how the orchestrator "sees" the app.
+function runSelfTest() {
+  const shotPath = '/tmp/teleprompter-selftest.png';
+  const jsonPath = '/tmp/teleprompter-selftest.json';
+
+  const finish = async () => {
+    try {
+      const image = await win.webContents.capturePage();
+      fs.writeFileSync(shotPath, image.toPNG());
+    } catch (err) {
+      console.error('[teleprompter] selftest capture failed:', err);
+    }
+    try {
+      const info = {
+        bounds: win ? win.getBounds() : null,
+        alwaysOnTop: win ? win.isAlwaysOnTop() : null,
+        visible: win ? win.isVisible() : null,
+        level: 'screen-saver-requested',
+      };
+      fs.writeFileSync(jsonPath, JSON.stringify(info, null, 2), 'utf8');
+      console.log('[teleprompter] selftest wrote', shotPath, jsonPath);
+      console.log('[teleprompter] selftest info:', JSON.stringify(info));
+    } catch (err) {
+      console.error('[teleprompter] selftest json failed:', err);
+    }
+    app.quit();
+  };
+
+  // Tell the renderer to load a demo script and start scrolling in PROMPT
+  // view, then capture after it has had time to paint + scroll a little.
+  win.webContents.once('did-finish-load', () => {
+    win.webContents.send('selftest:activate');
+    setTimeout(finish, 2500);
+  });
+}
+
+// ---- Lifecycle ---------------------------------------------------------
+app.whenReady().then(() => {
+  createWindow();
+  registerShortcuts();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+// Keep running when the panel is hidden — this is a widget, not a
+// document app. Quit only via Cmd+Q / dock.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+});

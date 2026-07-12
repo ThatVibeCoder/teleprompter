@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>Teleprompter</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- Everything is painted on this inner rounded panel. The window body
+         itself is transparent, so only this div is visible = a floating
+         widget, not a black rectangle. -->
+    <div id="panel">
+      <!-- Grab strip: the ONLY draggable region. All controls are no-drag. -->
+      <div id="grip">
+        <div id="grip-title">TELEPROMPTER</div>
+        <div id="grip-controls">
+          <button id="view-toggle" class="ctl" title="Toggle Edit / Prompt (E)">Prompt ▶</button>
+          <button id="mirror-toggle" class="ctl" title="Mirror (M)">Mirror</button>
+          <button id="close-btn" class="ctl ctl-x" title="Hide (Cmd+Shift+T to summon)">✕</button>
+        </div>
+      </div>
+
+      <!-- EDIT VIEW -->
+      <section id="edit-view">
+        <textarea
+          id="script-input"
+          placeholder="Paste or type your script here…"
+          spellcheck="false"
+        ></textarea>
+        <div id="edit-footer">
+          <span class="hint">Press <b>E</b> or “Prompt ▶” to read · Space play/pause · R restart</span>
+        </div>
+      </section>
+
+      <!-- PROMPT VIEW -->
+      <section id="prompt-view" class="hidden">
+        <div id="eyeline"></div>
+        <div id="scroll-area">
+          <div id="scroll-inner">
+            <div id="prompt-text"></div>
+          </div>
+        </div>
+        <div id="prompt-controls">
+          <button id="playpause" class="ctl" title="Play / Pause (Space)">▶</button>
+          <button id="restart" class="ctl" title="Restart (R)">⟲</button>
+
+          <label class="slider-group" title="Scroll speed (↑ / ↓)">
+            <span>Speed</span>
+            <input id="speed-slider" type="range" min="10" max="200" step="5" />
+          </label>
+
+          <label class="slider-group" title="Font size (Cmd + / Cmd −)">
+            <span>Size</span>
+            <input id="size-slider" type="range" min="20" max="90" step="2" />
+          </label>
+        </div>
+      </section>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

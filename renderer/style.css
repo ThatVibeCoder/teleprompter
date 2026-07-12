@@ -1,0 +1,225 @@
+:root {
+  --panel-bg: rgba(10, 11, 13, 0.85); /* near-black, ~85% opacity */
+  --grip-bg: rgba(255, 255, 255, 0.06);
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.5);
+  --accent: #4fd1c5;
+  --radius: 14px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  /* Transparent window: only #panel paints, so no black rectangle. */
+  background: transparent;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--text);
+  /* Leave a hair of margin so the frameless resize edges are grabbable. */
+  user-select: none;
+}
+
+#panel {
+  position: absolute;
+  inset: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+/* ---- Grab strip (draggable) ---- */
+#grip {
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  background: var(--grip-bg);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: grab;
+}
+
+#grip-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--muted);
+}
+
+#grip-controls {
+  display: flex;
+  gap: 6px;
+}
+
+/* Every interactive control must opt out of the drag region. */
+.ctl {
+  -webkit-app-region: no-drag;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.ctl:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.ctl:active {
+  transform: translateY(1px);
+}
+.ctl-x {
+  color: #ff8f8f;
+  padding: 3px 7px;
+}
+
+/* ---- Views ---- */
+section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.hidden {
+  display: none !important;
+}
+
+/* ---- EDIT ---- */
+#script-input {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  outline: none;
+  padding: 12px 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  user-select: text;
+  -webkit-app-region: no-drag;
+}
+#script-input::placeholder {
+  color: var(--muted);
+}
+#edit-footer {
+  padding: 6px 16px 10px;
+}
+.hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+.hint b {
+  color: var(--accent);
+}
+
+/* ---- PROMPT ---- */
+#prompt-view {
+  position: relative;
+}
+
+#scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* The text container is what scrolls (transform translateY) and what
+   mirror mode flips — controls stay readable because they live outside it. */
+#scroll-inner {
+  will-change: transform;
+}
+
+#prompt-text {
+  padding: 0 8%;
+  text-align: center;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.45;
+  /* font-size set inline from JS (persisted) */
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+#prompt-text p {
+  margin: 0 0 0.7em;
+}
+
+/* Mirror flips ONLY the reading text. */
+#scroll-inner.mirror {
+  transform-origin: center;
+}
+#scroll-inner.mirror #prompt-text {
+  transform: scaleX(-1);
+}
+
+/* Eye-line guide ~25% from the top. */
+#eyeline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 25%;
+  height: 0;
+  border-top: 2px solid rgba(79, 209, 197, 0.55);
+  box-shadow: 0 0 10px rgba(79, 209, 197, 0.35);
+  z-index: 5;
+  pointer-events: none;
+}
+#eyeline::before,
+#eyeline::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+#eyeline::before {
+  left: 0;
+  border-left: 8px solid rgba(79, 209, 197, 0.75);
+}
+#eyeline::after {
+  right: 0;
+  border-right: 8px solid rgba(79, 209, 197, 0.75);
+}
+
+/* ---- Prompt controls ---- */
+#prompt-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.35);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  -webkit-app-region: no-drag;
+}
+.slider-group {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+}
+.slider-group input[type="range"] {
+  -webkit-app-region: no-drag;
+  width: 110px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
