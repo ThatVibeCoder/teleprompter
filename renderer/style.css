@@ -5,6 +5,7 @@
   --muted: rgba(255, 255, 255, 0.5);
   --accent: #4fd1c5;
   --radius: 14px;
+  --eyeline: 25%; /* eye-line position from top; JS overrides (persisted) */
 }
 
 * {
@@ -87,6 +88,16 @@ body {
   color: #ff8f8f;
   padding: 3px 7px;
 }
+/* A toggle button reads "active" when its feature is on. */
+.ctl.active {
+  background: rgba(79, 209, 197, 0.28);
+  border-color: rgba(79, 209, 197, 0.6);
+  color: #eafffb;
+}
+.ctl-mini {
+  font-size: 10px;
+  padding: 2px 6px;
+}
 
 /* ---- Views ---- */
 section {
@@ -129,6 +140,59 @@ section {
   color: var(--accent);
 }
 
+/* ---- Script history ---- */
+#history-panel {
+  -webkit-app-region: no-drag;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 6px 16px 0;
+  max-height: 34%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* When there are no entries, the whole panel hides (JS toggles .hidden). */
+#history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.hist-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--muted);
+}
+#history-list {
+  list-style: none;
+  overflow-y: auto;
+  min-height: 0;
+}
+#history-list li {
+  -webkit-app-region: no-drag;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.82);
+}
+#history-list li:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+#history-list .hist-snippet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#history-list .hist-time {
+  flex: none;
+  font-size: 10px;
+  color: var(--muted);
+}
+
 /* ---- PROMPT ---- */
 #prompt-view {
   position: relative;
@@ -160,6 +224,26 @@ section {
   margin: 0 0 0.7em;
 }
 
+/* Each word is its own span for click-to-jump. Kept inline so wrapping and
+   text-align:center behave exactly like plain text; the hover cue is the
+   only visible difference from v1's rendering. */
+#prompt-text .word {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 1px;
+}
+#prompt-text .word:hover {
+  background: rgba(79, 209, 197, 0.22);
+}
+/* Pause markers: a subtle dot after sentence-ending words (toggle). */
+#prompt-text.markers .word.sentence-end::after {
+  content: "·";
+  color: var(--accent);
+  opacity: 0.7;
+  margin-left: 0.12em;
+  font-weight: 700;
+}
+
 /* Mirror flips ONLY the reading text. */
 #scroll-inner.mirror {
   transform-origin: center;
@@ -168,12 +252,12 @@ section {
   transform: scaleX(-1);
 }
 
-/* Eye-line guide ~25% from the top. */
+/* Eye-line guide — position is a persisted setting (default 25%). */
 #eyeline {
   position: absolute;
   left: 0;
   right: 0;
-  top: 25%;
+  top: var(--eyeline);
   height: 0;
   border-top: 2px solid rgba(79, 209, 197, 0.55);
   box-shadow: 0 0 10px rgba(79, 209, 197, 0.35);
@@ -197,11 +281,57 @@ section {
   border-right: 8px solid rgba(79, 209, 197, 0.75);
 }
 
+/* ---- Mic level meter (Voice mode) ---- */
+/* A thin bar pinned to the top of the reading area so Brian can see the app
+   is hearing him. Width tracks the smoothed RMS level; it turns teal (from
+   grey) the moment the level crosses the speak/silence threshold. */
+#mic-meter {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  z-index: 6;
+  pointer-events: none;
+}
+#mic-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: rgba(255, 255, 255, 0.35);
+  transition: width 60ms linear;
+}
+#mic-meter.speaking #mic-meter-fill {
+  background: var(--accent);
+}
+
+/* Inline voice/permission message (e.g. mic denied). */
+#voice-msg {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  z-index: 7;
+  max-width: 88%;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffd7d7;
+  background: rgba(60, 0, 0, 0.55);
+  border: 1px solid rgba(255, 140, 140, 0.4);
+  border-radius: 8px;
+  padding: 4px 10px;
+  pointer-events: none;
+}
+
 /* ---- Prompt controls ---- */
 #prompt-controls {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 6px 12px;
   background: rgba(0, 0, 0, 0.35);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
@@ -222,4 +352,9 @@ section {
   width: 110px;
   accent-color: var(--accent);
   cursor: pointer;
+}
+/* The mic + eye-line sliders are secondary — keep them compact. */
+#sens-slider,
+#eyeline-slider {
+  width: 68px;
 }

@@ -1,6 +1,13 @@
 'use strict';
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  screen,
+  session,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -20,6 +27,12 @@ const DEFAULT_SETTINGS = {
   fontSize: 44, // px
   mirror: false,
   bounds: null, // { x, y, width, height } once the user moves/resizes
+  // ---- v1.1 additions ----
+  voiceOn: false, // sound-activated scroll (mic gate); default OFF = v1 behavior
+  micSensitivity: 30, // 1..100 slider; maps to an RMS speak/silence threshold
+  pauseMarkers: false, // sentence-end breath dots; off by default
+  eyeLine: 25, // eye-line position, percent from top (15..50)
+  history: [], // last 10 distinct scripts: [{ text, ts }] newest first
 };
 
 function readSettings() {
@@ -185,6 +198,14 @@ function runSelfTest() {
 
 // ---- Lifecycle ---------------------------------------------------------
 app.whenReady().then(() => {
+  // Voice mode's mic (getUserMedia) needs the session to allow the 'media'
+  // permission; on macOS the OS still shows its own TCC mic prompt on first
+  // use. Without this, Electron can silently deny the renderer's request.
+  // Everything else stays denied — this is a read-a-script widget.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
+    cb(permission === 'media');
+  });
+
   createWindow();
   registerShortcuts();
 

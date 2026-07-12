@@ -9,6 +9,14 @@ const state = {
   view: 'edit', // 'edit' | 'prompt'
   playing: false,
   offset: 0, // current scroll offset (px)
+
+  // ---- v1.1 ----
+  voiceOn: false, // sound-activated scroll (mic gate)
+  micSensitivity: 30, // 1..100 slider
+  pauseMarkers: false, // sentence-end breath dots
+  eyeLine: 25, // eye-line position, percent from top (15..50)
+  history: [], // [{ text, ts }] newest first, max 10
+  speaking: false, // live: is the mic currently hearing speech?
 };
 
 // ---- Elements ----------------------------------------------------------
@@ -16,6 +24,7 @@ const el = {
   panel: document.getElementById('panel'),
   viewToggle: document.getElementById('view-toggle'),
   mirrorToggle: document.getElementById('mirror-toggle'),
+  voiceToggle: document.getElementById('voice-toggle'),
   closeBtn: document.getElementById('close-btn'),
   editView: document.getElementById('edit-view'),
   promptView: document.getElementById('prompt-view'),
@@ -27,6 +36,15 @@ const el = {
   restart: document.getElementById('restart'),
   speedSlider: document.getElementById('speed-slider'),
   sizeSlider: document.getElementById('size-slider'),
+  sensSlider: document.getElementById('sens-slider'),
+  eyelineSlider: document.getElementById('eyeline-slider'),
+  markersToggle: document.getElementById('markers-toggle'),
+  micMeter: document.getElementById('mic-meter'),
+  micMeterFill: document.getElementById('mic-meter-fill'),
+  voiceMsg: document.getElementById('voice-msg'),
+  historyPanel: document.getElementById('history-panel'),
+  historyList: document.getElementById('history-list'),
+  historyClear: document.getElementById('history-clear'),
 };
 
 // ---- Persistence (debounced) ------------------------------------------
@@ -39,25 +57,52 @@ function persist() {
       speed: state.speed,
       fontSize: state.fontSize,
       mirror: state.mirror,
+      voiceOn: state.voiceOn,
+      micSensitivity: state.micSensitivity,
+      pauseMarkers: state.pauseMarkers,
+      eyeLine: state.eyeLine,
+      history: state.history,
     });
   }, 400);
 }
 
 // ---- Rendering ---------------------------------------------------------
+// Word-span rendering: each word becomes a <span class="word"> so any word
+// can be clicked to jump the reader's eye-line onto it (the recover move).
+// Built as a SINGLE innerHTML string for speed on long scripts; clicks are
+// handled by ONE delegated listener on #prompt-text (see wiring), never per
+// span. Paragraph breaks (blank lines) become <p>; single newlines become
+// <br>. Sentence-ending words get a marker class the CSS reveals when the
+// pause-markers toggle is on.
+const SENTENCE_END = /[.!?…]["')\]]*$/;
+
 function renderScriptToPrompt() {
-  // Split on blank lines into paragraphs so line-height + spacing read well.
   const text = state.script || '';
   const paras = text.split(/\n{2,}/);
-  el.promptText.innerHTML = '';
-  for (const p of paras) {
-    const node = document.createElement('p');
-    // Preserve single newlines within a paragraph as <br>.
-    node.innerHTML = p
-      .split('\n')
-      .map((line) => escapeHtml(line))
-      .join('<br>');
-    el.promptText.appendChild(node);
+  const html = [];
+
+  for (const para of paras) {
+    html.push('<p>');
+    const lines = para.split('\n');
+    for (let li = 0; li < lines.length; li++) {
+      if (li > 0) html.push('<br>');
+      const tokens = lines[li].split(/(\s+)/); // keep the whitespace runs
+      for (const tok of tokens) {
+        if (tok === '') continue;
+        if (/^\s+$/.test(tok)) {
+          html.push(' ');
+          continue;
+        }
+        const endsSentence = SENTENCE_END.test(tok);
+        const cls = endsSentence ? 'word sentence-end' : 'word';
+        html.push('<span class="' + cls + '">' + escapeHtml(tok) + '</span>');
+      }
+    }
+    html.push('</p>');
   }
+
+  el.promptText.innerHTML = html.join('');
+  applyPauseMarkers();
 }
 
 function escapeHtml(s) {
@@ -76,6 +121,21 @@ function applyMirror() {
   el.mirrorToggle.textContent = state.mirror ? 'Mirror ✓' : 'Mirror';
 }
 
+function applyPauseMarkers() {
+  el.promptText.classList.toggle('markers', state.pauseMarkers);
+  el.markersToggle.classList.toggle('active', state.pauseMarkers);
+}
+
+function applyEyeLine() {
+  // Drives the visual guide (CSS var) AND the scroll math (via eyeFraction).
+  el.panel.style.setProperty('--eyeline', state.eyeLine + '%');
+  el.eyelineSlider.value = state.eyeLine;
+}
+
+function eyeFraction() {
+  return state.eyeLine / 100;
+}
+
 function applyOffset() {
   el.scrollInner.style.transform = `translateY(${-state.offset}px)`;
 }
@@ -89,20 +149,24 @@ function setView(view) {
   el.viewToggle.textContent = prompt ? '◀ Edit' : 'Prompt ▶';
 
   if (prompt) {
-    // Push latest script into the prompter and start reading from where the
-    // text begins comfortably below the eye-line.
+    // Snapshot the script into history on a meaningful Edit→Prompt switch,
+    // then push the latest text into the prompter.
+    snapshotHistory(el.scriptInput.value);
     state.script = el.scriptInput.value;
     renderScriptToPrompt();
     resetScrollToStart();
   } else {
     setPlaying(false);
+    // Leaving prompt view tears down the mic gate but keeps the voiceOn
+    // preference, so it re-arms next time the user reads.
+    stopMic();
   }
 }
 
 function resetScrollToStart() {
   // Start the text just below the eye-line so the first line is where the
   // reader's eyes should land, not jammed at the very top.
-  const startPad = el.scrollArea.clientHeight * 0.25;
+  const startPad = el.scrollArea.clientHeight * eyeFraction();
   el.scrollInner.style.paddingTop = startPad + 'px';
   el.scrollInner.style.paddingBottom = el.scrollArea.clientHeight + 'px';
   state.offset = 0;
@@ -110,6 +174,9 @@ function resetScrollToStart() {
 }
 
 // ---- Auto-scroll (rAF) -------------------------------------------------
+// The scroll loop is unchanged from v1 EXCEPT for one gate: when Voice mode
+// is ON, the offset only advances while the mic reports speech. With Voice
+// OFF, state.speaking is forced true, so this behaves byte-identically to v1.
 let rafId = null;
 let lastTs = 0;
 
@@ -119,10 +186,14 @@ function tick(ts) {
   const dt = (ts - lastTs) / 1000;
   lastTs = ts;
 
-  state.offset += state.speed * dt;
+  // Voice gate: advance only while speaking. Off => speaking stays true.
+  if (state.speaking) {
+    state.offset += state.speed * dt;
+  }
 
   // Stop when the whole script has scrolled past the eye-line.
-  const maxOffset = el.scrollInner.scrollHeight - el.scrollArea.clientHeight * 0.25;
+  const maxOffset =
+    el.scrollInner.scrollHeight - el.scrollArea.clientHeight * eyeFraction();
   if (state.offset >= maxOffset) {
     state.offset = maxOffset;
     applyOffset();
@@ -153,6 +224,277 @@ function restart() {
   }
 }
 
+// ---- Click-to-jump -----------------------------------------------------
+// Reposition the scroll so the clicked word sits exactly on the eye-line.
+// This is the recover-when-lost move — instant, no animation.
+function jumpToWord(span) {
+  if (!span) return;
+  // Word center relative to the (untransformed) scroll-inner top. offsetTop
+  // walks up the offsetParent chain (span -> p -> prompt-text -> scroll-inner
+  // -> scroll-area); scroll-inner has no offset height contribution because
+  // it's the positioned-ancestor's child, so measure against scroll-area.
+  const areaRect = el.scrollArea.getBoundingClientRect();
+  const spanRect = span.getBoundingClientRect();
+  // Current top of the word inside the content = its viewport pos minus the
+  // area's viewport pos, plus the current offset we've already scrolled.
+  const wordTopInContent = spanRect.top - areaRect.top + state.offset;
+  const wordCenter = wordTopInContent + spanRect.height / 2;
+  const eyeY = el.scrollArea.clientHeight * eyeFraction();
+  state.offset = wordCenter - eyeY;
+  applyOffset();
+}
+
+// ---- Paragraph navigation ---------------------------------------------
+// [ = previous paragraph start, ] = next. Lands each paragraph's first word
+// on the eye-line. Works paused or playing.
+function paragraphOffsets() {
+  const areaRect = el.scrollArea.getBoundingClientRect();
+  const eyeY = el.scrollArea.clientHeight * eyeFraction();
+  const paras = el.promptText.querySelectorAll('p');
+  const offsets = [];
+  for (const p of paras) {
+    const first = p.querySelector('.word');
+    const ref = first || p;
+    const r = ref.getBoundingClientRect();
+    const topInContent = r.top - areaRect.top + state.offset;
+    offsets.push(topInContent + r.height / 2 - eyeY);
+  }
+  return offsets;
+}
+
+function jumpParagraph(dir) {
+  if (state.view !== 'prompt') return;
+  const offsets = paragraphOffsets();
+  if (!offsets.length) return;
+  const EPS = 2;
+  let target = null;
+  if (dir < 0) {
+    for (let i = offsets.length - 1; i >= 0; i--) {
+      if (offsets[i] < state.offset - EPS) {
+        target = offsets[i];
+        break;
+      }
+    }
+    if (target === null) target = offsets[0];
+  } else {
+    for (let i = 0; i < offsets.length; i++) {
+      if (offsets[i] > state.offset + EPS) {
+        target = offsets[i];
+        break;
+      }
+    }
+    if (target === null) target = offsets[offsets.length - 1];
+  }
+  state.offset = target;
+  applyOffset();
+}
+
+// ---- Sound-activated scrolling (mic gate) ------------------------------
+// getUserMedia -> AudioContext + AnalyserNode. We sample the time-domain
+// buffer ~20x/sec, compute RMS, and compare to a threshold derived from the
+// sensitivity slider. Above threshold => speaking (resume fast). Below for
+// longer than SILENCE_HOLD_MS => paused (a slow-ish hold so it never fights
+// Brian between words). This is VOLUME gating only — no transcript, no
+// recognition, all local math.
+const SILENCE_HOLD_MS = 350; // silence must persist this long before pausing
+const SAMPLE_INTERVAL_MS = 50; // ~20 checks/sec
+
+let audioCtx = null;
+let micStream = null;
+let analyser = null;
+let sampleTimer = null;
+let sampleBuf = null;
+let lastSpeechTs = 0;
+let smoothedLevel = 0; // EMA of RMS for a calm meter
+
+function sensitivityToThreshold() {
+  // Slider 1..100. Higher sensitivity => lower RMS threshold (triggers on
+  // quieter speech). RMS of normalized audio is small, so map into a
+  // conservative low band: ~0.003 (very sensitive) .. ~0.06 (needs volume).
+  const s = Math.max(1, Math.min(100, state.micSensitivity));
+  return 0.06 - (s / 100) * 0.057;
+}
+
+async function startMic() {
+  clearVoiceMsg();
+  if (audioCtx) return true; // already running
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showVoiceMsg('Mic not available on this system.');
+    return false;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    // Permission denied / no device: revert the toggle, tell the user, and
+    // never break the app — reading still works without the mic.
+    console.warn('[teleprompter] mic access failed:', err && err.name);
+    showVoiceMsg('Mic access denied — Voice off. Reading still works.');
+    return false;
+  }
+
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  audioCtx = new Ctx();
+  const src = audioCtx.createMediaStreamSource(micStream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  sampleBuf = new Float32Array(analyser.fftSize);
+  src.connect(analyser);
+
+  lastSpeechTs = performance.now();
+  smoothedLevel = 0;
+  sampleTimer = setInterval(sampleMic, SAMPLE_INTERVAL_MS);
+  el.micMeter.classList.remove('hidden');
+  return true;
+}
+
+function sampleMic() {
+  if (!analyser) return;
+  analyser.getFloatTimeDomainData(sampleBuf);
+  let sum = 0;
+  for (let i = 0; i < sampleBuf.length; i++) {
+    const v = sampleBuf[i];
+    sum += v * v;
+  }
+  const rms = Math.sqrt(sum / sampleBuf.length);
+
+  // Smooth for the meter so it reads calm, not jittery.
+  smoothedLevel = smoothedLevel * 0.6 + rms * 0.4;
+  const threshold = sensitivityToThreshold();
+
+  const now = performance.now();
+  const loud = rms >= threshold;
+  if (loud) lastSpeechTs = now;
+  // Resume fast on voice; pause only after silence has held long enough.
+  const speaking = now - lastSpeechTs < SILENCE_HOLD_MS;
+  state.speaking = speaking;
+
+  // Meter: fill scaled so the threshold sits around the middle of the bar.
+  const pct = Math.min(100, (smoothedLevel / (threshold * 2)) * 100);
+  el.micMeterFill.style.width = pct.toFixed(1) + '%';
+  el.micMeter.classList.toggle('speaking', speaking);
+}
+
+function stopMic() {
+  if (sampleTimer) {
+    clearInterval(sampleTimer);
+    sampleTimer = null;
+  }
+  if (micStream) {
+    for (const track of micStream.getTracks()) track.stop();
+    micStream = null;
+  }
+  if (audioCtx) {
+    audioCtx.close().catch(() => {});
+    audioCtx = null;
+  }
+  analyser = null;
+  sampleBuf = null;
+  el.micMeter.classList.add('hidden');
+  el.micMeter.classList.remove('speaking');
+  el.micMeterFill.style.width = '0%';
+  // With the gate down, the scroll must never be stuck "silent".
+  state.speaking = true;
+}
+
+async function setVoice(on) {
+  if (on) {
+    const ok = await startMic();
+    if (!ok) {
+      // Startup failed: keep Voice OFF (byte-identical v1 fallback).
+      state.voiceOn = false;
+      state.speaking = true;
+      applyVoiceUi();
+      persist();
+      return;
+    }
+    state.voiceOn = true;
+    // Gate starts closed; the first detected speech opens it.
+    state.speaking = false;
+  } else {
+    state.voiceOn = false;
+    stopMic();
+    state.speaking = true; // ungated => always advancing
+  }
+  applyVoiceUi();
+  persist();
+}
+
+function applyVoiceUi() {
+  el.voiceToggle.classList.toggle('active', state.voiceOn);
+  el.voiceToggle.textContent = state.voiceOn ? 'Voice ✓' : 'Voice';
+  el.micMeter.classList.toggle('hidden', !state.voiceOn);
+}
+
+function showVoiceMsg(msg) {
+  el.voiceMsg.textContent = msg;
+  el.voiceMsg.classList.remove('hidden');
+  clearTimeout(showVoiceMsg._t);
+  showVoiceMsg._t = setTimeout(clearVoiceMsg, 4000);
+}
+function clearVoiceMsg() {
+  el.voiceMsg.classList.add('hidden');
+  el.voiceMsg.textContent = '';
+}
+
+// ---- Script history ----------------------------------------------------
+// Keep the last 10 DISTINCT scripts. Snapshot happens on Edit->Prompt (a
+// meaningful change point), not per keystroke. Dedupe: if the incoming text
+// equals the newest entry (trimmed), we skip; if it matches an older entry,
+// that entry moves to the top instead of duplicating.
+function snapshotHistory(rawText) {
+  const text = (rawText || '').trim();
+  if (!text) return;
+  const existingIdx = state.history.findIndex((h) => h.text.trim() === text);
+  if (existingIdx === 0) return; // already newest — nothing to do
+  if (existingIdx > 0) state.history.splice(existingIdx, 1); // pull dup up
+  state.history.unshift({ text: rawText, ts: Date.now() });
+  if (state.history.length > 10) state.history.length = 10;
+  renderHistory();
+  persist();
+}
+
+function renderHistory() {
+  const list = state.history;
+  el.historyPanel.classList.toggle('hidden', list.length === 0);
+  const rows = [];
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i];
+    const snippet = entry.text
+      .trim()
+      .split(/\s+/)
+      .slice(0, 8)
+      .join(' ');
+    rows.push(
+      '<li data-idx="' +
+        i +
+        '"><span class="hist-snippet">' +
+        escapeHtml(snippet || '(empty)') +
+        '</span><span class="hist-time">' +
+        formatTime(entry.ts) +
+        '</span></li>'
+    );
+  }
+  el.historyList.innerHTML = rows.join('');
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (sameDay) return time;
+  const date = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return date + ' ' + time;
+}
+
+function loadHistory(idx) {
+  const entry = state.history[idx];
+  if (!entry) return;
+  el.scriptInput.value = entry.text;
+  state.script = entry.text;
+  persist();
+}
+
 // ---- Adjusters ---------------------------------------------------------
 function setSpeed(v) {
   state.speed = Math.max(10, Math.min(200, Math.round(v)));
@@ -167,6 +509,24 @@ function setFontSize(v) {
   persist();
 }
 
+function setSensitivity(v) {
+  state.micSensitivity = Math.max(1, Math.min(100, Math.round(v)));
+  el.sensSlider.value = state.micSensitivity;
+  persist();
+}
+
+function setEyeLine(v) {
+  state.eyeLine = Math.max(15, Math.min(50, Math.round(v)));
+  applyEyeLine();
+  // Re-seat the start padding so the guide and the text stay aligned.
+  if (state.view === 'prompt') {
+    const startPad = el.scrollArea.clientHeight * eyeFraction();
+    el.scrollInner.style.paddingTop = startPad + 'px';
+    applyOffset();
+  }
+  persist();
+}
+
 // ---- Wiring ------------------------------------------------------------
 el.viewToggle.addEventListener('click', () =>
   setView(state.view === 'prompt' ? 'edit' : 'prompt')
@@ -176,6 +536,7 @@ el.mirrorToggle.addEventListener('click', () => {
   applyMirror();
   persist();
 });
+el.voiceToggle.addEventListener('click', () => setVoice(!state.voiceOn));
 el.closeBtn.addEventListener('click', () => window.teleprompter.hide());
 
 el.scriptInput.addEventListener('input', () => {
@@ -187,6 +548,30 @@ el.playpause.addEventListener('click', () => setPlaying(!state.playing));
 el.restart.addEventListener('click', restart);
 el.speedSlider.addEventListener('input', (e) => setSpeed(Number(e.target.value)));
 el.sizeSlider.addEventListener('input', (e) => setFontSize(Number(e.target.value)));
+el.sensSlider.addEventListener('input', (e) => setSensitivity(Number(e.target.value)));
+el.eyelineSlider.addEventListener('input', (e) => setEyeLine(Number(e.target.value)));
+el.markersToggle.addEventListener('click', () => {
+  state.pauseMarkers = !state.pauseMarkers;
+  applyPauseMarkers();
+  persist();
+});
+
+// Click-to-jump: ONE delegated listener on the word container (not per span).
+el.promptText.addEventListener('click', (e) => {
+  const span = e.target.closest('.word');
+  if (span) jumpToWord(span);
+});
+
+// History: delegated click to load; clear-all button.
+el.historyList.addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-idx]');
+  if (li) loadHistory(Number(li.dataset.idx));
+});
+el.historyClear.addEventListener('click', () => {
+  state.history = [];
+  renderHistory();
+  persist();
+});
 
 // ---- Keyboard shortcuts ------------------------------------------------
 document.addEventListener('keydown', (e) => {
@@ -221,6 +606,11 @@ document.addEventListener('keydown', (e) => {
       applyMirror();
       persist();
       break;
+    case 'v':
+    case 'V':
+      e.preventDefault();
+      setVoice(!state.voiceOn);
+      break;
     case ' ':
       if (state.view === 'prompt') {
         e.preventDefault();
@@ -232,6 +622,18 @@ document.addEventListener('keydown', (e) => {
       if (state.view === 'prompt') {
         e.preventDefault();
         restart();
+      }
+      break;
+    case '[':
+      if (state.view === 'prompt') {
+        e.preventDefault();
+        jumpParagraph(-1);
+      }
+      break;
+    case ']':
+      if (state.view === 'prompt') {
+        e.preventDefault();
+        jumpParagraph(1);
       }
       break;
     case 'ArrowUp':
@@ -256,19 +658,34 @@ async function boot() {
   state.speed = saved.speed ?? 60;
   state.fontSize = saved.fontSize ?? 44;
   state.mirror = !!saved.mirror;
+  state.micSensitivity = saved.micSensitivity ?? 30;
+  state.pauseMarkers = !!saved.pauseMarkers;
+  state.eyeLine = saved.eyeLine ?? 25;
+  state.history = Array.isArray(saved.history) ? saved.history : [];
+  // Voice never auto-starts on boot (it needs an explicit, permission-
+  // gated user gesture); the mic gate is off until toggled, so scrolling is
+  // ungated (state.speaking stays true) exactly like v1.
+  state.voiceOn = false;
+  state.speaking = true;
 
   el.scriptInput.value = state.script;
   el.speedSlider.value = state.speed;
   el.sizeSlider.value = state.fontSize;
+  el.sensSlider.value = state.micSensitivity;
   applyFontSize();
   applyMirror();
+  applyPauseMarkers();
+  applyEyeLine();
+  applyVoiceUi();
+  renderHistory();
 
   setView('edit');
 }
 
 // ---- Self-test hook ----------------------------------------------------
 // Main asks us to load a demo script and start reading in PROMPT view so the
-// captured screenshot shows the real reading experience.
+// captured screenshot shows the real reading experience — now with word-span
+// rendering and pause markers ON so the orchestrator can see both.
 const DEMO_SCRIPT = [
   "Hey — welcome back to the channel. If you're new here, I break down how to",
   "actually build with AI, not just talk about it.",
@@ -276,7 +693,7 @@ const DEMO_SCRIPT = [
   "Today we're doing something different. I'm going to show you the exact",
   "workflow I use to ship a real product in a single weekend.",
   "",
-  "No fluff, no theory — just the build. Let's get into it.",
+  "No fluff, no theory — just the build. Let's get into it!",
 ].join('\n');
 
 window.teleprompter.onSelfTest(() => {
@@ -285,6 +702,10 @@ window.teleprompter.onSelfTest(() => {
   state.fontSize = 46;
   el.sizeSlider.value = 46;
   applyFontSize();
+  // Turn pause markers ON so the screenshot shows the breath-dot cues on the
+  // sentence-ending words (the word-span rendering is visible either way).
+  state.pauseMarkers = true;
+  applyPauseMarkers();
   setView('prompt');
   setPlaying(true);
   // Exercise the real persistence path so a headless run proves settings
@@ -294,6 +715,11 @@ window.teleprompter.onSelfTest(() => {
     speed: state.speed,
     fontSize: state.fontSize,
     mirror: state.mirror,
+    voiceOn: state.voiceOn,
+    micSensitivity: state.micSensitivity,
+    pauseMarkers: state.pauseMarkers,
+    eyeLine: state.eyeLine,
+    history: state.history,
   });
 });
 

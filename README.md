@@ -25,8 +25,9 @@ Quit with **Cmd+Q** or the dock. The **✕** button only *hides* the panel
 npm run dev -- --selftest      # or:  SELFTEST=1 npm run dev
 ```
 
-Launches, loads a demo script, starts scrolling in PROMPT view, waits ~2.5s,
-then writes:
+Launches, loads a demo script, starts scrolling in PROMPT view **with
+pause-markers ON** (so the capture shows the word-span rendering + breath
+dots), waits ~2.5s, then writes:
 
 - `/tmp/teleprompter-selftest.png` — screenshot of the real reading experience
 - `/tmp/teleprompter-selftest.json` — `{ bounds, alwaysOnTop, visible, level }`
@@ -40,19 +41,46 @@ then writes:
 | **Cmd+Shift+T** | anywhere (global) | Show / hide the panel (hide = `win.hide()`, instant re-summon) |
 | **E** | anywhere in-app | Toggle Edit ↔ Prompt view |
 | **M** | anywhere in-app | Mirror mode (flips the reading text only) |
+| **V** | anywhere in-app | Toggle **Voice** mode (sound-activated scroll) |
 | **Space** | Prompt view | Play / pause auto-scroll |
 | **R** | Prompt view | Restart to top |
+| **[** / **]** | Prompt view | Jump to previous / next paragraph start |
+| **click a word** | Prompt view | Jump that word onto the eye-line (recover-when-lost) |
 | **↑ / ↓** | Prompt view | Speed up / slow down scroll |
 | **Cmd + / Cmd −** | anywhere in-app | Font size up / down |
 | **Cmd+Q** | anywhere | Quit the app |
 
 On-screen controls mirror all of the above: the grip strip has
-Edit/Mirror/✕; Prompt view has play/pause, restart, and Speed + Size sliders.
+Edit/Mirror/**Voice**/✕; Prompt view has play/pause, restart, and
+Speed + Size + **Mic** (sensitivity) + **Eye** (eye-line position) sliders,
+plus a **Marks** (pause-markers) toggle. The EDIT view carries a compact
+**Recent Scripts** history list.
+
+### Voice mode (sound-activated scrolling)
+
+Toggle with **V** or the **Voice** button. When ON, the auto-scroll only
+advances **while you're actually speaking** — the app opens the mic
+(`getUserMedia` → `AudioContext` + `AnalyserNode`), measures the RMS level
+~20×/sec, and gates the scroll: sound above the threshold resumes it, silence
+longer than ~350 ms pauses it. A thin **mic-level bar** across the top of the
+reading area shows it's hearing you (it turns teal while it counts you as
+speaking), and the **Mic** slider tunes sensitivity (lower threshold = triggers
+on quieter speech). Both are persisted.
+
+- **This is volume gating, not speech recognition** — no transcript, nothing
+  leaves the machine, all local math.
+- **First run prompts for mic access (macOS):** the OS asks to allow the
+  microphone the first time you turn Voice on. If you **deny** (or there's no
+  mic), Voice reverts to OFF, a small inline message says so, and reading keeps
+  working normally.
+- **Voice OFF = v1 behavior, exactly.** With the gate down the scroll is
+  ungated and the app behaves byte-identically to v1.
 
 ## What persists
 
-Script text, speed, font size, mirror state, and window position/size are
-saved (debounced) to:
+Script text, speed, font size, mirror state, window position/size, and the
+v1.1 settings — Voice on/off, mic sensitivity, pause-markers on/off, eye-line
+position, and the last 10 scripts (history) — are saved (debounced) to:
 
 ```
 ~/Library/Application Support/teleprompter/settings.json
@@ -80,8 +108,17 @@ saved (debounced) to:
   `no-drag` so they stay clickable.
 - **Resizing:** frameless macOS windows still resize from the edges
   (`resizable: true`); a 4px inset around the panel keeps those edges grabbable.
-- **Eye-line:** a subtle teal guide sits ~25% from the top; the script starts
-  just below it so your first line lands where your eyes should be.
+- **Eye-line:** a subtle teal guide sits at an adjustable position (default
+  25% from top, tunable 15–50% via the **Eye** slider, persisted); the script
+  starts just below it so your first line lands where your eyes should be. Both
+  the scroll math and click-to-jump respect the current eye-line.
+- **Click-to-jump & paragraph keys are the recovery moves:** when you fall
+  behind, click any word to snap it onto the eye-line, or use **[** / **]** to
+  jump paragraph-to-paragraph — instant, no animation, works paused or playing.
+  The script renders as individual word `<span>`s (one delegated click handler
+  on the container, not per-span listeners, so long scripts stay fast).
+- **Pause markers:** the **Marks** toggle adds a subtle dot after
+  sentence-ending words (`. ! ? …`) as breath cues. Off by default, persisted.
 
 ## Test checklist (for Brian)
 
@@ -103,7 +140,17 @@ Things only a human at the machine can confirm:
    **Cmd +/−** tune size, **R** restarts, **M** mirrors (for a glass/beam-
    splitter rig).
 7. **Persistence:** set a speed/size/script, quit with **Cmd+Q**, relaunch —
-   everything comes back.
+   everything comes back (now also Voice on/off, mic sensitivity, markers,
+   eye-line, and the history list).
+8. **Voice mode:** press **V** — macOS prompts for mic access the first time;
+   allow it, then read out loud — the scroll should advance while you talk and
+   pause when you go quiet (the top mic-bar turns teal while it hears you).
+   Tune the **Mic** slider if it's too eager or too sluggish. Then press **V**
+   to turn it off and confirm scrolling is ungated again.
+9. **Mic denied:** deny the mic prompt (or run with no mic) — Voice should
+   revert to OFF with a small inline message, and reading must still work.
+10. **Click-to-jump:** while reading, click a word further down — it should
+    snap onto the eye-line instantly. Then use **[** / **]** to hop paragraphs.
 
 ## Structure
 
@@ -113,10 +160,13 @@ main.js             # window, global hotkey, IPC, JSON persistence
 preload.js          # contextIsolated bridge (getSettings/saveSettings/hide)
 renderer/index.html # the two views (edit + prompt) markup
 renderer/style.css  # transparent-widget styling, eye-line, controls
-renderer/app.js      # view switching, rAF auto-scroll, shortcuts, persistence
+renderer/app.js      # view switching, rAF auto-scroll, shortcuts, persistence,
+                     #   word-spans + click-to-jump, mic gate, history, markers
 ```
 
 ## Distribution (parked — Brian's call when v1 is proven)
+Voice-FOLLOW (speech-recognition word tracking) is a parked v2 idea — Electron's SpeechRecognition backend is unreliable/absent; the likely path is a tiny native Swift SFSpeechRecognizer helper process or whisper.cpp; decide when we get there.
+
 The path to "people can download this" (both ideas are one project):
 1. Push this repo to GitHub (public) — `ThatVibeCoder/teleprompter`.
 2. `npm run package` → zip `dist/Teleprompter-darwin-arm64/Teleprompter.app` → attach to a GitHub Release.

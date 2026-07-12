@@ -20,6 +20,7 @@
         <div id="grip-controls">
           <button id="view-toggle" class="ctl" title="Toggle Edit / Prompt (E)">Prompt ▶</button>
           <button id="mirror-toggle" class="ctl" title="Mirror (M)">Mirror</button>
+          <button id="voice-toggle" class="ctl" title="Voice-activated scroll (V)">Voice</button>
           <button id="close-btn" class="ctl ctl-x" title="Hide (Cmd+Shift+T to summon)">✕</button>
         </div>
       </div>
@@ -31,6 +32,14 @@
           placeholder="Paste or type your script here…"
           spellcheck="false"
         ></textarea>
+        <!-- Script history: last 10 distinct scripts, click to load. -->
+        <div id="history-panel">
+          <div id="history-head">
+            <span class="hist-label">RECENT SCRIPTS</span>
+            <button id="history-clear" class="ctl ctl-mini" title="Clear all history">Clear</button>
+          </div>
+          <ul id="history-list"></ul>
+        </div>
         <div id="edit-footer">
           <span class="hint">Press <b>E</b> or “Prompt ▶” to read · Space play/pause · R restart</span>
         </div>
@@ -39,6 +48,12 @@
       <!-- PROMPT VIEW -->
       <section id="prompt-view" class="hidden">
         <div id="eyeline"></div>
+        <!-- Live mic-level bar (only shown while Voice mode is on). -->
+        <div id="mic-meter" class="hidden" title="Mic level (Voice mode)">
+          <div id="mic-meter-fill"></div>
+        </div>
+        <!-- Inline message for mic-permission problems. -->
+        <div id="voice-msg" class="hidden"></div>
         <div id="scroll-area">
           <div id="scroll-inner">
             <div id="prompt-text"></div>
@@ -57,6 +72,18 @@
             <span>Size</span>
             <input id="size-slider" type="range" min="20" max="90" step="2" />
           </label>
+
+          <label class="slider-group" title="Voice sensitivity — lower = triggers on quieter speech">
+            <span>Mic</span>
+            <input id="sens-slider" type="range" min="1" max="100" step="1" />
+          </label>
+
+          <label class="slider-group" title="Eye-line position (% from top)">
+            <span>Eye</span>
+            <input id="eyeline-slider" type="range" min="15" max="50" step="1" />
+          </label>
+
+          <button id="markers-toggle" class="ctl" title="Pause markers after sentences">Marks</button>
         </div>
       </section>
     </div>
