@@ -7,6 +7,9 @@ const {
   ipcMain,
   screen,
   session,
+  Tray,
+  Menu,
+  nativeImage,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -105,6 +108,11 @@ function createWindow() {
   // survives Space switches and fullscreen Spaces.
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // Required for joining OTHER apps' fullscreen Spaces as an overlay: the
+  // window itself must never be fullscreenable, and the app must be an
+  // accessory (dock hidden — see whenReady). Without both, macOS confines
+  // the panel to the desktop Space.
+  win.setFullScreenable(false);
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
@@ -209,7 +217,29 @@ function runSelfTest() {
 }
 
 // ---- Lifecycle ---------------------------------------------------------
+let tray = null;
+
+function createTray() {
+  // Text-glyph tray (no image asset needed on macOS). This replaces the
+  // dock icon as the quit affordance now that the app runs as an accessory.
+  tray = new Tray(nativeImage.createEmpty());
+  tray.setTitle('▤');
+  tray.setToolTip('Teleprompter — ⌘⇧T to show/hide');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Show / Hide  (⌘⇧T)', click: toggleWindow },
+      { type: 'separator' },
+      { label: 'Quit Teleprompter', click: () => app.quit() },
+    ])
+  );
+}
+
 app.whenReady().then(() => {
+  // Accessory mode: hiding the dock icon is what LETS the panel float over
+  // OTHER apps' fullscreen Spaces (macOS only grants that to menu-bar/
+  // accessory apps). The tray icon replaces the dock as the quit handle.
+  if (app.dock) app.dock.hide();
+
   // Voice mode's mic (getUserMedia) needs the session to allow the 'media'
   // permission; on macOS the OS still shows its own TCC mic prompt on first
   // use. Without this, Electron can silently deny the renderer's request.
@@ -220,6 +250,7 @@ app.whenReady().then(() => {
 
   createWindow();
   registerShortcuts();
+  createTray();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -227,7 +258,7 @@ app.whenReady().then(() => {
 });
 
 // Keep running when the panel is hidden — this is a widget, not a
-// document app. Quit only via Cmd+Q / dock.
+// document app. Quit via the ▤ menu-bar icon or Cmd+Q while focused.
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
