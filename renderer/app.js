@@ -15,6 +15,7 @@ const state = {
   micSensitivity: 30, // 1..100 slider
   pauseMarkers: false, // sentence-end breath dots
   eyeLineOn: true, // the eye-line guide visibility (Line toggle)
+  pinned: true, // \ud83d\udccc overlay mode; false = normal window behavior
   eyeLine: 25, // eye-line position, percent from top (15..50)
   history: [], // [{ text, ts }] newest first, max 10
   speaking: false, // live: is the mic currently hearing speech?
@@ -26,6 +27,7 @@ const el = {
   viewToggle: document.getElementById('view-toggle'),
   mirrorToggle: document.getElementById('mirror-toggle'),
   voiceToggle: document.getElementById('voice-toggle'),
+  pinToggle: document.getElementById('pin-toggle'),
   closeBtn: document.getElementById('close-btn'),
   editView: document.getElementById('edit-view'),
   promptView: document.getElementById('prompt-view'),
@@ -61,6 +63,7 @@ function settingsPayload() {
     pauseMarkers: state.pauseMarkers,
     eyeLine: state.eyeLine,
     eyeLineOn: state.eyeLineOn,
+    pinned: state.pinned,
     history: state.history,
   };
 }
@@ -619,6 +622,23 @@ el.mirrorToggle.addEventListener('click', () => {
   persist();
 });
 el.voiceToggle.addEventListener('click', () => setVoice(!state.voiceOn));
+
+function applyPinnedUi() {
+  el.pinToggle.classList.toggle('active', state.pinned);
+  el.pinToggle.textContent = state.pinned ? '\ud83d\udccc Pinned' : '\ud83d\udccc Pin';
+  el.pinToggle.title = state.pinned
+    ? 'Pinned: floating over everything (recording mode) — click or P to unpin'
+    : 'Unpinned: normal window, goes behind other apps — click or P to pin for recording';
+}
+
+function setPinned(v) {
+  state.pinned = !!v;
+  window.teleprompter.setPinned(state.pinned);
+  applyPinnedUi();
+  persist();
+}
+
+el.pinToggle.addEventListener('click', () => setPinned(!state.pinned));
 el.closeBtn.addEventListener('click', () => window.teleprompter.hide());
 
 el.scriptInput.addEventListener('input', () => {
@@ -718,6 +738,9 @@ document.addEventListener('keydown', (e) => {
       applyMirror();
       persist();
       break;
+    case 'p':
+      setPinned(!state.pinned);
+      break;
     case 'v':
     case 'V':
       e.preventDefault();
@@ -774,6 +797,8 @@ async function boot() {
   state.pauseMarkers = !!saved.pauseMarkers;
   state.eyeLine = saved.eyeLine ?? 25;
   state.eyeLineOn = saved.eyeLineOn !== false;
+  state.pinned = saved.pinned !== false;
+  applyPinnedUi();
   state.history = Array.isArray(saved.history) ? saved.history : [];
   // Voice never auto-starts on boot (it needs an explicit, permission-
   // gated user gesture); the mic gate is off until toggled, so scrolling is
@@ -834,6 +859,7 @@ window.teleprompter.onSelfTest(() => {
     pauseMarkers: state.pauseMarkers,
     eyeLine: state.eyeLine,
     eyeLineOn: state.eyeLineOn,
+    pinned: state.pinned,
     history: state.history,
   });
 });

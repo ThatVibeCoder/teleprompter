@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('teleprompter', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (partial) => ipcRenderer.invoke('settings:save', partial),
   hide: () => ipcRenderer.send('window:hide'),
+  setPinned: (pinned) => ipcRenderer.send('window:setPinned', pinned),
   // Main tells the renderer to enter selftest mode (demo script + auto-play).
   onSelfTest: (cb) => ipcRenderer.on('selftest:activate', () => cb()),
   // Main asks the renderer to switch to the EDIT view (with seeded history)

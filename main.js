@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS = {
   micSensitivity: 30, // 1..100 slider; maps to an RMS speak/silence threshold
   pauseMarkers: false, // sentence-end breath dots; off by default
   eyeLineOn: true, // eye-line guide shown by default (Line toggle)
+  pinned: true, // 📌 always-on-top overlay mode; false = behaves like a normal window
   eyeLine: 25, // eye-line position, percent from top (15..50)
   history: [], // last 10 distinct scripts: [{ text, ts }] newest first
 };
@@ -103,12 +104,10 @@ function createWindow() {
     },
   });
 
-  // Float above EVERYTHING, including fullscreen video apps. Plain
-  // alwaysOnTop loses to fullscreen; 'screen-saver' is the highest
-  // practical level. Pair it with all-workspaces visibility so the panel
-  // survives Space switches and fullscreen Spaces.
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // PIN MODE (📌): pinned = float above EVERYTHING incl. fullscreen apps
+  // (recording mode); unpinned = a normal window that goes behind whatever
+  // Brian is working in. Persisted; toggled from the grip (P key).
+  applyPinned(settings.pinned !== false);
   // Required for joining OTHER apps' fullscreen Spaces as an overlay: the
   // window itself must never be fullscreenable, and the app must be an
   // accessory (dock hidden — see whenReady). Without both, macOS confines
@@ -140,13 +139,31 @@ function createWindow() {
 // re-summon is instant. Show with showInactive() so summoning does not rip
 // focus away from the app the user is recording in — see README for the
 // focus tradeoff and how EDIT typing still works.
+function applyPinned(pinned) {
+  if (!win) return;
+  if (pinned) {
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  } else {
+    // Normal-window mode: loses always-on-top AND workspace omnipresence,
+    // so other apps stack over it and it stays on its own Space.
+    win.setAlwaysOnTop(false);
+    win.setVisibleOnAllWorkspaces(false);
+  }
+}
+
 function toggleWindow() {
   if (!win) return;
+  const pinned = settings.pinned !== false;
   if (win.isVisible()) {
     win.hide();
-  } else {
+  } else if (pinned) {
     win.showInactive();
-    win.setAlwaysOnTop(true, 'screen-saver');
+    applyPinned(true);
+  } else {
+    // Unpinned summon: raise + focus like a normal app window (showInactive
+    // would leave it buried behind the frontmost app).
+    win.show();
   }
 }
 
@@ -164,6 +181,12 @@ ipcMain.handle('settings:save', (_evt, partial) => {
 
 ipcMain.on('window:hide', () => {
   if (win) win.hide();
+});
+
+ipcMain.on('window:setPinned', (_evt, pinned) => {
+  settings.pinned = !!pinned;
+  writeSettings(settings);
+  applyPinned(settings.pinned);
 });
 
 // ---- Self-test ---------------------------------------------------------
