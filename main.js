@@ -106,7 +106,7 @@ function createWindow() {
 
   // PIN MODE (📌): pinned = float above EVERYTHING incl. fullscreen apps
   // (recording mode); unpinned = a normal window that goes behind whatever
-  // Brian is working in. Persisted; toggled from the grip (P key).
+  // the user is working in. Persisted; toggled from the grip (P key).
   applyPinned(settings.pinned !== false);
   // Required for joining OTHER apps' fullscreen Spaces as an overlay: the
   // window itself must never be fullscreenable, and the app must be an

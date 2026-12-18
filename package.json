@@ -1,7 +1,7 @@
 {
   "name": "teleprompter",
   "version": "0.1.0",
-  "description": "Brian's personal floating always-on-top teleprompter overlay",
+  "description": "Floating always-on-top teleprompter overlay",
   "main": "main.js",
   "scripts": {
     "dev": "electron .",

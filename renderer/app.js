@@ -343,7 +343,7 @@ function jumpParagraph(dir) {
 // buffer ~20x/sec, compute RMS, and compare to a threshold derived from the
 // sensitivity slider. Above threshold => speaking (resume fast). Below for
 // longer than SILENCE_HOLD_MS => paused (a slow-ish hold so it never fights
-// Brian between words). This is VOLUME gating only — no transcript, no
+// the user between words). This is VOLUME gating only — no transcript, no
 // recognition, all local math.
 const SILENCE_HOLD_MS = 350; // silence must persist this long before pausing
 const SAMPLE_INTERVAL_MS = 50; // ~20 checks/sec
